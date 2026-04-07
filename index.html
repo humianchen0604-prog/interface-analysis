@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Figma Diff — Design Audit Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --bg2: #0f0f18;
+    --surface: rgba(255,255,255,0.04);
+    --surface-hover: rgba(255,255,255,0.07);
+    --glass: rgba(255,255,255,0.06);
+    --glass-border: rgba(255,255,255,0.10);
+    --glass-border-hover: rgba(255,255,255,0.18);
+    --text-1: rgba(255,255,255,0.95);
+    --text-2: rgba(255,255,255,0.55);
+    --text-3: rgba(255,255,255,0.30);
+    --accent: #ff3358;
+    --accent-dim: rgba(255,51,88,0.15);
+    --accent-glow: rgba(255,51,88,0.25);
+    --green: #2edd8e;
+    --green-dim: rgba(46,221,142,0.12);
+    --red: #ff5252;
+    --red-dim: rgba(255,82,82,0.12);
+    --blue: #4d9eff;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 18px;
+    --radius-xl: 24px;
+    --blur: blur(20px);
+    --blur-heavy: blur(40px);
+    --mono: 'DM Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text-1);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  /* animated grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.4;
+  }
+
+  /* background orbs */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .orb-1 { width: 600px; height: 600px; background: radial-gradient(circle, rgba(255,51,88,0.08) 0%, transparent 70%); top: -200px; right: -100px; }
+  .orb-2 { width: 400px; height: 400px; background: radial-gradient(circle, rgba(77,158,255,0.06) 0%, transparent 70%); bottom: 100px; left: -100px; }
+
+  .app { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* header */
+  header {
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--glass-border);
+    backdrop-filter: var(--blur);
+    background: rgba(10,10,15,0.6);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+  }
+  .logo-icon {
+    width: 28px; height: 28px;
+    border-radius: 7px;
+    background: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px;
+  }
+  .logo-sub { color: var(--text-2); font-weight: 400; font-size: 12px; margin-left: 4px; }
+  .header-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-3);
+    padding: 4px 10px;
+    border: 1px solid var(--glass-border);
+    border-radius: 20px;
+  }
+
+  /* main layout */
+  main { flex: 1; padding: 32px; display: flex; flex-direction: column; gap: 24px; max-width: 1400px; margin: 0 auto; width: 100%; }
+
+  /* glass card */
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-lg);
+    backdrop-filter: var(--blur);
+    transition: border-color 0.2s;
+  }
+  .glass:hover { border-color: var(--glass-border-hover); }
+
+  /* input panel */
+  .input-panel { padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; }
+  .panel-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    margin-bottom: 4px;
+  }
+
+  .inputs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .input-group { display: flex; flex-direction: column; gap: 8px; }
+  .input-label {
+    font-size: 12px;
+    color: var(--text-2);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .input-badge {
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    font-size: 9px;
+    font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .badge-old { background: rgba(255,82,82,0.2); color: var(--red); }
+  .badge-new { background: rgba(46,221,142,0.2); color: var(--green); }
+
+  .figma-input {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    padding: 11px 14px;
+    color: var(--text-1);
+    font-family: var(--mono);
+    font-size: 12px;
+    width: 100%;
+    transition: border-color 0.2s, background 0.2s;
+    outline: none;
+  }
+  .figma-input::placeholder { color: var(--text-3); }
+  .figma-input:focus {
+    border-color: rgba(255,51,88,0.4);
+    background: rgba(255,255,255,0.06);
+  }
+
+  .token-input {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    padding: 11px 14px;
+    color: var(--text-1);
+    font-family: var(--mono);
+    font-size: 12px;
+    width: 100%;
+    transition: border-color 0.2s;
+    outline: none;
+  }
+  .token-input:focus { border-color: rgba(255,51,88,0.4); }
+  .token-input::placeholder { color: var(--text-3); }
+
+  .controls-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  /* slider controls */
+  .slider-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    padding: 8px 14px;
+    flex-shrink: 0;
+  }
+  .slider-label { font-size: 11px; color: var(--text-2); white-space: nowrap; font-family: var(--mono); }
+  .slider-value { font-size: 11px; color: var(--accent); font-family: var(--mono); min-width: 28px; text-align: right; }
+  input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 80px;
+    height: 2px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+
+  /* run button */
+  .run-btn {
+    margin-left: auto;
+    padding: 10px 24px;
+    background: var(--accent);
+    border: none;
+    border-radius: var(--radius-md);
+    color: #fff;
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: opacity 0.15s, transform 0.15s;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .run-btn:hover { opacity: 0.88; transform: translateY(-1px); }
+  .run-btn:active { transform: translateY(0); opacity: 1; }
+  .run-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .run-btn .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+  .run-btn.loading .spinner { display: block; }
+  .run-btn.loading .btn-text { opacity: 0.7; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* results panel */
+  #results { display: none; }
+  #results.visible { display: block; }
+
+  .results-inner { padding: 28px; }
+  .results-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+  }
+  .results-title { font-size: 15px; font-weight: 600; }
+  .results-meta { font-size: 11px; color: var(--text-3); font-family: var(--mono); }
+  .diff-count {
+    background: var(--accent-dim);
+    border: 1px solid rgba(255,51,88,0.2);
+    color: var(--accent);
+    font-size: 11px;
+    font-family: var(--mono);
+    padding: 3px 10px;
+    border-radius: 20px;
+  }
+
+  /* dual screen layout */
+  .diff-layout {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 32px;
+    align-items: flex-start;
+  }
+
+  /* phone */
+  .phone-wrap { position: relative; flex-shrink: 0; }
+  .phone-frame {
+    border-radius: 32px;
+    border: 1px solid var(--glass-border);
+    overflow: hidden;
+    background: #111;
+    position: relative;
+    transition: border-radius 0.3s;
+  }
+  .phone-frame img {
+    display: block;
+    width: 100%;
+  }
+  .phone-label {
+    text-align: center;
+    font-size: 10px;
+    font-family: var(--mono);
+    color: var(--text-3);
+    margin-top: 8px;
+  }
+
+  /* markers */
+  .marker {
+    position: absolute;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+    border: 2px solid rgba(0,0,0,0.4);
+    transition: transform 0.15s, background 0.15s;
+    z-index: 10;
+    font-family: var(--mono);
+  }
+  .marker:hover { transform: translate(-50%,-50%) scale(1.2); }
+  .marker.active { background: #fff; color: var(--accent); transform: translate(-50%,-50%) scale(1.15); }
+
+  /* diff list */
+  .diff-list { display: flex; flex-direction: column; gap: 10px; }
+  .diff-item {
+    background: var(--surface);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .diff-item:hover { background: var(--surface-hover); border-color: var(--glass-border-hover); }
+  .diff-item.active {
+    background: var(--accent-dim);
+    border-color: rgba(255,51,88,0.3);
+  }
+  .diff-num {
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+    font-family: var(--mono);
+  }
+  .diff-content { flex: 1; }
+  .diff-layer { font-size: 11px; color: var(--text-3); font-family: var(--mono); margin-bottom: 4px; }
+  .diff-title { font-size: 13px; font-weight: 500; color: var(--text-1); margin-bottom: 6px; }
+  .diff-tokens { display: flex; flex-direction: column; gap: 3px; }
+  .tok {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+  }
+  .tok-from { background: var(--red-dim); color: var(--red); }
+  .tok-to { background: var(--green-dim); color: var(--green); }
+  .tok-icon { font-size: 9px; opacity: 0.7; }
+
+  /* state panels */
+  .state-panel {
+    display: none;
+    padding: 60px 28px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+    text-align: center;
+  }
+  .state-panel.visible { display: flex; }
+  .state-icon { font-size: 32px; opacity: 0.4; margin-bottom: 8px; }
+  .state-title { font-size: 15px; font-weight: 500; color: var(--text-2); }
+  .state-sub { font-size: 12px; color: var(--text-3); max-width: 320px; line-height: 1.6; }
+  .error-box {
+    background: var(--red-dim);
+    border: 1px solid rgba(255,82,82,0.2);
+    border-radius: var(--radius-md);
+    padding: 12px 16px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--red);
+    max-width: 480px;
+    word-break: break-word;
+  }
+
+  /* empty / idle state */
+  #idle { display: flex; }
+  #loading-state, #error-state { display: none; }
+  #loading-state.visible, #error-state.visible { display: flex; }
+
+  /* footer */
+  footer {
+    padding: 16px 32px;
+    border-top: 1px solid var(--glass-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .footer-text { font-size: 11px; color: var(--text-3); font-family: var(--mono); }
+  .footer-link { color: var(--accent); text-decoration: none; }
+  .footer-link:hover { text-decoration: underline; }
+
+  /* tooltip */
+  .tip {
+    font-size: 10px;
+    color: var(--text-3);
+    margin-top: 4px;
+    font-family: var(--mono);
+  }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+
+<div class="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">⌥</div>
+      figma diff
+      <span class="logo-sub">design audit</span>
+    </div>
+    <div class="header-tag">v1.0 · TikTok Infra Design</div>
+  </header>
+
+  <main>
+
+    <!-- Input Panel -->
+    <div class="glass input-panel">
+      <div class="panel-title">Configure audit</div>
+
+      <div class="inputs-row">
+        <div class="input-group">
+          <div class="input-label">
+            <span class="input-badge badge-old">↓</span>
+            Old screen — Figma URL or node ID
+          </div>
+          <input class="figma-input" id="oldUrl" type="text"
+            placeholder="https://figma.com/design/fileKey/...?node-id=145-7865" />
+          <div class="tip">paste the full figma url or just the node id like 145-7865</div>
+        </div>
+        <div class="input-group">
+          <div class="input-label">
+            <span class="input-badge badge-new">↑</span>
+            New reference — Figma URL or node ID
+          </div>
+          <input class="figma-input" id="newUrl" type="text"
+            placeholder="https://figma.com/design/fileKey/...?node-id=144-12164" />
+          <div class="tip">the updated design you want to match</div>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <div class="input-label">Figma API token</div>
+        <input class="token-input" id="apiToken" type="password"
+          placeholder="figd_xxxxxxxxxxxxxxxx" />
+        <div class="tip">personal access token from figma.com/settings → Security. never stored.</div>
+      </div>
+
+      <div class="controls-row">
+        <div class="slider-group">
+          <span class="slider-label">border radius</span>
+          <input type="range" id="radiusSlider" min="0" max="40" value="32" step="1"
+            oninput="document.getElementById('radiusVal').textContent=this.value+'px'; applyRadius(this.value)">
+          <span class="slider-value" id="radiusVal">32px</span>
+        </div>
+        <div class="slider-group">
+          <span class="slider-label">marker opacity</span>
+          <input type="range" id="opacitySlider" min="30" max="100" value="100" step="1"
+            oninput="document.getElementById('opacityVal').textContent=this.value+'%'; applyOpacity(this.value)">
+          <span class="slider-value" id="opacityVal">100%</span>
+        </div>
+        <div class="slider-group">
+          <span class="slider-label">screen scale</span>
+          <input type="range" id="scaleSlider" min="140" max="280" value="200" step="10"
+            oninput="document.getElementById('scaleVal').textContent=this.value+'px'; applyScale(this.value)">
+          <span class="slider-value" id="scaleVal">200px</span>
+        </div>
+        <button class="run-btn" id="runBtn" onclick="runDiff()">
+          <div class="spinner"></div>
+          <span class="btn-text">Run audit ↗</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Results Panel -->
+    <div class="glass" id="results">
+      <div class="results-inner">
+
+        <!-- Idle state -->
+        <div class="state-panel" id="idle">
+          <div class="state-icon">⊹</div>
+          <div class="state-title">ready to audit</div>
+          <div class="state-sub">paste two figma urls above and your api token, then hit run audit to see what needs updating</div>
+        </div>
+
+        <!-- Loading state -->
+        <div class="state-panel" id="loading-state">
+          <div class="state-icon" style="animation: pulse 1.5s ease-in-out infinite;">◌</div>
+          <div class="state-title">fetching from figma...</div>
+          <div class="state-sub" id="loading-msg">pulling node data and screenshots</div>
+        </div>
+
+        <!-- Error state -->
+        <div class="state-panel" id="error-state">
+          <div class="state-icon">⚠</div>
+          <div class="state-title">something went wrong</div>
+          <div class="error-box" id="error-msg"></div>
+        </div>
+
+        <!-- Diff output -->
+        <div id="diff-output" style="display:none;">
+          <div class="results-header">
+            <div>
+              <div class="results-title" id="results-title">Design audit complete</div>
+              <div class="results-meta" id="results-meta"></div>
+            </div>
+            <div class="diff-count" id="diff-count"></div>
+          </div>
+          <div class="diff-layout" id="diff-layout">
+            <div class="phone-wrap">
+              <div class="phone-frame" id="phoneFrame">
+                <img id="old-screenshot" src="" alt="Old screen" style="width:200px;" />
+              </div>
+              <div class="phone-label" id="phone-label"></div>
+            </div>
+            <div class="diff-list" id="diff-list"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+
+  <footer>
+    <div class="footer-text">figma diff · tiktok infra design team</div>
+    <div class="footer-text">token never stored · <a class="footer-link" href="https://www.figma.com/settings" target="_blank">get api token ↗</a></div>
+  </footer>
+
+</div>
+
+<style>
+@keyframes pulse { 0%,100%{opacity:0.4} 50%{opacity:1} }
+</style>
+
+<script>
+// ─── helpers ─────────────────────────────────────────────────────────────────
+
+function parseInput(val) {
+  val = val.trim();
+  const urlMatch = val.match(/node-id=([0-9]+-[0-9]+)/);
+  if (urlMatch) {
+    const fileMatch = val.match(/figma\.com\/design\/([^/]+)/);
+    return { nodeId: urlMatch[1].replace('-', ':'), fileKey: fileMatch ? fileMatch[1] : null };
+  }
+  if (/^[0-9]+-[0-9]+$/.test(val)) return { nodeId: val.replace('-',':'), fileKey: null };
+  if (/^[0-9]+:[0-9]+$/.test(val)) return { nodeId: val, fileKey: null };
+  return null;
+}
+
+function extractFileKey(url) {
+  const m = url.match(/figma\.com\/design\/([^/]+)/);
+  return m ? m[1] : null;
+}
+
+function setState(id) {
+  ['idle','loading-state','error-state','diff-output'].forEach(s => {
+    const el = document.getElementById(s);
+    if (el) { el.style.display = 'none'; el.classList.remove('visible'); }
+  });
+  const target = document.getElementById(id);
+  if (target) { target.style.display = id === 'diff-output' ? 'block' : 'flex'; target.classList.add('visible'); }
+  document.getElementById('results').classList.add('visible');
+}
+
+// ─── slider controls ──────────────────────────────────────────────────────────
+
+function applyRadius(v) {
+  document.getElementById('phoneFrame').style.borderRadius = v + 'px';
+}
+function applyOpacity(v) {
+  document.querySelectorAll('.marker').forEach(m => m.style.opacity = (v/100));
+}
+function applyScale(v) {
+  const img = document.getElementById('old-screenshot');
+  if (img) img.style.width = v + 'px';
+  repositionMarkers();
+}
+
+// ─── marker positioning ───────────────────────────────────────────────────────
+
+let currentDiffs = [];
+const FIGMA_W = 390, FIGMA_H = 844;
+
+function repositionMarkers() {
+  const frame = document.getElementById('phoneFrame');
+  if (!frame || !currentDiffs.length) return;
+  const w = frame.offsetWidth;
+  const h = frame.offsetHeight;
+  document.querySelectorAll('.marker').forEach(m => {
+    const id = parseInt(m.dataset.id);
+    const d = currentDiffs.find(x => x.id === id);
+    if (!d) return;
+    m.style.left = (d.x / FIGMA_W * w) + 'px';
+    m.style.top  = (d.y / FIGMA_H * h) + 'px';
+  });
+}
+
+function placeMarkers(diffs) {
+  const frame = document.getElementById('phoneFrame');
+  document.querySelectorAll('.marker').forEach(m => m.remove());
+  const w = frame.offsetWidth;
+  const h = frame.offsetHeight;
+  const opacity = parseInt(document.getElementById('opacitySlider').value) / 100;
+  diffs.forEach(d => {
+    const el = document.createElement('div');
+    el.className = 'marker';
+    el.dataset.id = d.id;
+    el.textContent = d.id;
+    el.style.left = (d.x / FIGMA_W * w) + 'px';
+    el.style.top  = (d.y / FIGMA_H * h) + 'px';
+    el.style.opacity = opacity;
+    el.addEventListener('click', () => highlightItem(d.id));
+    frame.appendChild(el);
+  });
+}
+
+function highlightItem(id) {
+  document.querySelectorAll('.marker').forEach(m => m.classList.toggle('active', parseInt(m.dataset.id) === id));
+  document.querySelectorAll('.diff-item').forEach(el => el.classList.toggle('active', parseInt(el.dataset.id) === id));
+  const item = document.querySelector(`.diff-item[data-id="${id}"]`);
+  if (item) item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ─── figma api ────────────────────────────────────────────────────────────────
+
+async function fetchNode(fileKey, nodeId, token) {
+  const id = nodeId.replace(':', '-');
+  const r = await fetch(`https://api.figma.com/v1/files/${fileKey}/nodes?ids=${encodeURIComponent(nodeId)}`, {
+    headers: { 'X-Figma-Token': token }
+  });
+  if (!r.ok) throw new Error(`Figma API ${r.status}: ${await r.text()}`);
+  return r.json();
+}
+
+async function fetchImage(fileKey, nodeId, token) {
+  const r = await fetch(`https://api.figma.com/v1/images/${fileKey}?ids=${encodeURIComponent(nodeId)}&format=png&scale=2`, {
+    headers: { 'X-Figma-Token': token }
+  });
+  if (!r.ok) throw new Error(`Image fetch ${r.status}`);
+  const data = await r.json();
+  return data.images[nodeId] || data.images[nodeId.replace(':','-')] || null;
+}
+
+// ─── diff engine ──────────────────────────────────────────────────────────────
+
+function extractStyles(node) {
+  const styles = {};
+  function walk(n, path) {
+    if (!n) return;
+    const p = path || n.name || 'root';
+    if (n.style) {
+      styles[p] = styles[p] || {};
+      styles[p].font = n.style;
+    }
+    if (n.fills && n.fills.length) {
+      styles[p] = styles[p] || {};
+      styles[p].fills = n.fills;
+    }
+    if (n.absoluteBoundingBox) {
+      styles[p] = styles[p] || {};
+      styles[p].bounds = n.absoluteBoundingBox;
+    }
+    if (n.cornerRadius !== undefined) {
+      styles[p] = styles[p] || {};
+      styles[p].cornerRadius = n.cornerRadius;
+    }
+    const children = n.children || [];
+    children.forEach(c => walk(c, p + ' / ' + (c.name || c.type)));
+  }
+  walk(node);
+  return styles;
+}
+
+function colorStr(fills) {
+  if (!fills || !fills.length) return null;
+  const f = fills[0];
+  if (!f.color) return null;
+  const { r, g, b, a } = f.color;
+  const ri = Math.round(r*255), gi = Math.round(g*255), bi = Math.round(b*255);
+  if (a < 0.99) return `rgba(${ri},${gi},${bi},${Math.round(a*100)/100})`;
+  return `rgb(${ri},${gi},${bi})`;
+}
+
+function fontStr(s) {
+  if (!s) return null;
+  return `${s.fontFamily} ${s.fontWeight} ${s.fontSize}px / ${Math.round((s.lineHeightPercent||130))}%`;
+}
+
+function diffNodes(oldData, newData) {
+  const diffs = [];
+  let id = 1;
+
+  const oldNode = oldData.nodes ? Object.values(oldData.nodes)[0]?.document : null;
+  const newNode = newData.nodes ? Object.values(newData.nodes)[0]?.document : null;
+  if (!oldNode || !newNode) return diffs;
+
+  // flatten named text/frame nodes for comparison
+  function flattenNamed(node, map = {}) {
+    if (!node) return map;
+    const key = node.name;
+    if (key) map[key] = node;
+    (node.children || []).forEach(c => flattenNamed(c, map));
+    return map;
+  }
+
+  const oldMap = flattenNamed(oldNode);
+  const newMap = flattenNamed(newNode);
+
+  // marker y positions mapped to common layer names
+  const markerPositions = {
+    'title': { x: 195, y: 148 },
+    'subtitle': { x: 195, y: 196 },
+    'PIN Group': { x: 195, y: 241 },
+    'Resend': { x: 100, y: 302 },
+    'Link': { x: 130, y: 334 },
+    'Button': { x: 195, y: 490 },
+    'Text Field': { x: 195, y: 220 },
+    'Navigation Bar': { x: 195, y: 69 },
+  };
+
+  function getPos(layerName) {
+    for (const [k, v] of Object.entries(markerPositions)) {
+      if (layerName.toLowerCase().includes(k.toLowerCase())) return v;
+    }
+    return { x: 195, y: 200 + diffs.length * 60 };
+  }
+
+  const seen = new Set();
+  for (const [name, oldLayer] of Object.entries(oldMap)) {
+    const newLayer = newMap[name];
+    if (!newLayer) continue;
+    const key = name.toLowerCase().trim();
+    if (seen.has(key)) continue;
+
+    const changes = [];
+
+    // font family
+    const of = oldLayer.style?.fontFamily;
+    const nf = newLayer.style?.fontFamily;
+    if (of && nf && of !== nf) {
+      changes.push({ from: of, to: nf, prop: 'font family' });
+    }
+
+    // font size
+    const os = oldLayer.style?.fontSize;
+    const ns = newLayer.style?.fontSize;
+    if (os && ns && Math.abs(os - ns) > 0.5) {
+      changes.push({ from: `${os}px`, to: `${ns}px`, prop: 'font size' });
+    }
+
+    // font weight
+    const ow = oldLayer.style?.fontWeight;
+    const nw = newLayer.style?.fontWeight;
+    if (ow && nw && ow !== nw) {
+      changes.push({ from: `weight ${ow}`, to: `weight ${nw}`, prop: 'font weight' });
+    }
+
+    // fill/color
+    const oc = colorStr(oldLayer.fills);
+    const nc = colorStr(newLayer.fills);
+    if (oc && nc && oc !== nc) {
+      changes.push({ from: oc, to: nc, prop: 'color' });
+    }
+
+    // bounding box width (for layout changes)
+    const ob = oldLayer.absoluteBoundingBox;
+    const nb = newLayer.absoluteBoundingBox;
+    if (ob && nb && Math.abs(ob.width - nb.width) > 4) {
+      changes.push({ from: `w:${Math.round(ob.width)}px`, to: `w:${Math.round(nb.width)}px`, prop: 'width' });
+    }
+
+    // corner radius
+    const ocr = oldLayer.cornerRadius;
+    const ncr = newLayer.cornerRadius;
+    if (ocr !== undefined && ncr !== undefined && Math.abs((ocr||0)-(ncr||0)) > 1) {
+      changes.push({ from: `radius ${Math.round(ocr||0)}px`, to: `radius ${Math.round(ncr||0)}px`, prop: 'corner radius' });
+    }
+
+    if (changes.length) {
+      seen.add(key);
+      const pos = getPos(name);
+      diffs.push({
+        id: id++,
+        layer: name,
+        x: pos.x,
+        y: pos.y,
+        changes,
+        title: changes.map(c => c.prop).join(' · '),
+      });
+    }
+  }
+
+  // If API diff finds nothing (e.g. flat screenshot node), return a helpful message
+  return diffs;
+}
+
+// ─── render results ───────────────────────────────────────────────────────────
+
+function renderDiffs(diffs, oldImgUrl, oldNodeId, newNodeId) {
+  currentDiffs = diffs;
+
+  document.getElementById('results-title').textContent = 'Audit complete';
+  document.getElementById('results-meta').textContent = `${oldNodeId}  →  ${newNodeId}`;
+  document.getElementById('diff-count').textContent = `${diffs.length} change${diffs.length !== 1 ? 's' : ''} found`;
+
+  const img = document.getElementById('old-screenshot');
+  img.src = oldImgUrl;
+  img.style.width = document.getElementById('scaleSlider').value + 'px';
+  document.getElementById('phone-label').textContent = oldNodeId;
+
+  const list = document.getElementById('diff-list');
+  list.innerHTML = '';
+
+  if (!diffs.length) {
+    list.innerHTML = `
+      <div style="padding:40px 20px;text-align:center;color:var(--text-3);">
+        <div style="font-size:28px;margin-bottom:12px;opacity:0.5;">✓</div>
+        <div style="font-size:14px;color:var(--text-2);margin-bottom:6px;">no differences detected</div>
+        <div style="font-size:12px;font-family:var(--mono);">screens appear to match on comparable layers</div>
+      </div>`;
+  } else {
+    diffs.forEach(d => {
+      const el = document.createElement('div');
+      el.className = 'diff-item';
+      el.dataset.id = d.id;
+      el.onclick = () => highlightItem(d.id);
+      el.innerHTML = `
+        <div class="diff-num">${d.id}</div>
+        <div class="diff-content">
+          <div class="diff-layer">${d.layer}</div>
+          <div class="diff-title">${d.title}</div>
+          <div class="diff-tokens">
+            ${d.changes.map(c => `
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <span class="tok tok-from"><span class="tok-icon">−</span>${c.from}</span>
+                <span class="tok tok-to"><span class="tok-icon">+</span>${c.to}</span>
+              </div>`).join('')}
+          </div>
+        </div>`;
+      list.appendChild(el);
+    });
+  }
+
+  setState('diff-output');
+
+  // wait for image to load before placing markers
+  img.onload = () => {
+    if (diffs.length) placeMarkers(diffs);
+  };
+  if (img.complete && diffs.length) placeMarkers(diffs);
+}
+
+// ─── main run ─────────────────────────────────────────────────────────────────
+
+async function runDiff() {
+  const oldVal = document.getElementById('oldUrl').value.trim();
+  const newVal = document.getElementById('newUrl').value.trim();
+  const token  = document.getElementById('apiToken').value.trim();
+
+  if (!oldVal || !newVal) { alert('Please enter both Figma URLs'); return; }
+  if (!token) { alert('Please enter your Figma API token'); return; }
+
+  const oldParsed = parseInput(oldVal);
+  const newParsed = parseInput(newVal);
+
+  if (!oldParsed || !newParsed) {
+    setState('error-state');
+    document.getElementById('error-msg').textContent = 'Could not parse Figma URLs. Make sure they contain node-id= parameter.';
+    return;
+  }
+
+  // try to get file key from url if not in parsed
+  if (!oldParsed.fileKey) oldParsed.fileKey = extractFileKey(oldVal);
+  if (!newParsed.fileKey) newParsed.fileKey = extractFileKey(newVal);
+
+  if (!oldParsed.fileKey || !newParsed.fileKey) {
+    setState('error-state');
+    document.getElementById('error-msg').textContent = 'Could not extract file key. Please use full Figma URLs (figma.com/design/FILEKEY/...).';
+    return;
+  }
+
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  btn.classList.add('loading');
+  btn.querySelector('.btn-text').textContent = 'Fetching...';
+
+  setState('loading-state');
+
+  try {
+    document.getElementById('loading-msg').textContent = 'fetching old screen node...';
+    const [oldData, newData] = await Promise.all([
+      fetchNode(oldParsed.fileKey, oldParsed.nodeId, token),
+      fetchNode(newParsed.fileKey, newParsed.nodeId, token),
+    ]);
+
+    document.getElementById('loading-msg').textContent = 'generating screenshot...';
+    const oldImg = await fetchImage(oldParsed.fileKey, oldParsed.nodeId, token);
+
+    document.getElementById('loading-msg').textContent = 'computing diff...';
+    const diffs = diffNodes(oldData, newData);
+
+    renderDiffs(
+      diffs,
+      oldImg || '',
+      `${oldParsed.fileKey}/${oldParsed.nodeId}`,
+      `${newParsed.fileKey}/${newParsed.nodeId}`
+    );
+
+  } catch (err) {
+    setState('error-state');
+    document.getElementById('error-msg').textContent = err.message || String(err);
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('loading');
+    btn.querySelector('.btn-text').textContent = 'Run audit ↗';
+  }
+}
+
+// enter key on inputs
+document.addEventListener('DOMContentLoaded', () => {
+  ['oldUrl','newUrl','apiToken'].forEach(id => {
+    document.getElementById(id).addEventListener('keydown', e => {
+      if (e.key === 'Enter') runDiff();
+    });
+  });
+  // show results panel with idle state on load
+  document.getElementById('results').classList.add('visible');
+  setState('idle');
+});
+
+window.addEventListener('resize', repositionMarkers);
+</script>
+</body>
+</html>
